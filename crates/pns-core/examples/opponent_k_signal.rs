@@ -72,9 +72,7 @@ impl Target {
         match raw {
             "k-rate" => Ok(Self::KRate),
             "batters-faced" => Ok(Self::BattersFaced),
-            other => {
-                Err(format!("--target must be k-rate or batters-faced, got {other}").into())
-            }
+            other => Err(format!("--target must be k-rate or batters-faced, got {other}").into()),
         }
     }
 
@@ -180,7 +178,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let factors = enrich::opponent_k_factors(&starts, &hands);
-    eprintln!("{} starts have an as-of opponent strikeout factor", factors.len());
+    eprintln!(
+        "{} starts have an as-of opponent strikeout factor",
+        factors.len()
+    );
 
     let rows = features::historical_rows(&starts, HISTORY_WINDOW)?;
     eprintln!("{} feature rows built", rows.len());
@@ -305,7 +306,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .get(&(row.pitcher_id, row.as_of))
                     .copied()
                     .ok_or_else(|| {
-                        format!("no opponent for pitcher {} on {}", row.pitcher_id, row.as_of)
+                        format!(
+                            "no opponent for pitcher {} on {}",
+                            row.pitcher_id, row.as_of
+                        )
                     })?;
                 let mut copy = row.clone();
                 copy.pitcher_id = key(opponent, row.as_of);
@@ -402,7 +406,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some((low, high)) => {
                 println!("  gain 95% CI clustered by {label:<26} [{low:+.5}, {high:+.5}]")
             }
-            None => println!("  gain 95% CI clustered by {label:<26} suppressed (too few clusters)"),
+            None => {
+                println!("  gain 95% CI clustered by {label:<26} suppressed (too few clusters)")
+            }
         }
     }
     println!("\nadded coefficients (standardized units)");

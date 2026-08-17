@@ -237,7 +237,10 @@ mod tests {
             super::parse_wind("8 mph, In From RF"),
             (Some(8.0), WindDirection::In)
         );
-        assert_eq!(super::parse_wind("0 mph, None"), (Some(0.0), WindDirection::Calm));
+        assert_eq!(
+            super::parse_wind("0 mph, None"),
+            (Some(0.0), WindDirection::Calm)
+        );
         // No speed at all must stay None rather than becoming a manufactured 0.
         assert_eq!(super::parse_wind(", Out To CF"), (None, WindDirection::Out));
     }

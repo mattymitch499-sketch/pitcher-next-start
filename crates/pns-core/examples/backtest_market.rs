@@ -476,10 +476,7 @@ fn print_report(report: &Report, agreement: f64) {
          (NOT comparable to the full-ladder backtest numbers)",
         evaluation.legs, evaluation.starts
     );
-    println!(
-        "{:<20} {:>11} {:>11} {:>11}",
-        "", "model", "sim", "market"
-    );
+    println!("{:<20} {:>11} {:>11} {:>11}", "", "model", "sim", "market");
     let line = |label: &str, model: f64, sim: f64, market: f64| {
         println!("{label:<20} {model:>11.5} {sim:>11.5} {market:>11.5}");
     };

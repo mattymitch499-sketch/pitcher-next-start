@@ -1,11 +1,11 @@
-# Bailey Ober — 2026-07-30
+# Bailey Ober — 2026-08-17
 
-- Projected FIP: **4.91**
-- Expected runs: **0.00 / 2.83 / 5.66**
-- Confidence: **low**
-- Recent form (5 starts): **18.2% K, 4.5% BB, 1.67 WHIP, 6.75 ER/9**
-- Shape: **37.6% GB, 87.7 mph fastball**
-- Context: **8 days rest, park 1.022, opponent 0.930**
-- Team-model input: **2.83**
+- Projected FIP: **5.24**
+- Expected runs: **0.22 / 3.07 / 5.92**
+- Confidence: **medium**
+- Recent form (5 starts): **13.9% K, 5.2% BB, 1.35 WHIP, 5.27 ER/9**
+- Shape: **42.4% GB, 87.3 mph fastball**
+- Context: **6 days rest, park 1.027, opponent 1.141**
+- Team-model input: **3.07**
 
-Elevated run-risk outlook with low confidence; use the 0.0–5.7 run band in decisions.
+Elevated run-risk outlook with medium confidence; use the 0.2–5.9 run band in decisions.

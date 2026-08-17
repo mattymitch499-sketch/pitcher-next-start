@@ -1,25 +1,25 @@
 {
   "held_out_rows": 2596,
   "held_out_dates": 107,
-  "fip_mae": 2.025566942204446,
-  "runs_mae": 1.6010335621762084,
-  "strikeouts_mae": 1.8192441474231589,
-  "innings_mae": 0.8901819997758954,
-  "strikeouts_interval_coverage": 0.9075500770416024,
-  "innings_interval_coverage": 0.9140986132511556,
+  "fip_mae": 2.0228591465264283,
+  "runs_mae": 1.6005207917356534,
+  "strikeouts_mae": 1.809855283612907,
+  "innings_mae": 0.8908952743156855,
+  "strikeouts_interval_coverage": 0.9087057010785824,
+  "innings_interval_coverage": 0.9144838212634824,
   "calibrated_strikeouts_interval_coverage": 0.900231124807396,
   "calibrated_innings_interval_coverage": 0.900231124807396,
-  "recommended_strikeouts_interval_scale": 0.9820357368928536,
-  "recommended_innings_interval_scale": 0.9445330948391816,
+  "recommended_strikeouts_interval_scale": 0.9725502939980526,
+  "recommended_innings_interval_scale": 0.9526582186220086,
   "league_strikeouts_mae": 1.95157485853852,
   "pitcher_history_strikeouts_mae": 1.8552639823841992,
   "last_five_strikeouts_mae": 1.9268608720374245,
   "league_innings_mae": 0.945544851000482,
   "pitcher_history_innings_mae": 0.9262988389644012,
   "last_five_innings_mae": 0.9646947880153242,
-  "runs_interval_coverage": 0.9229583975346688,
+  "runs_interval_coverage": 0.9233436055469952,
   "calibrated_runs_interval_coverage": 0.900231124807396,
-  "recommended_interval_scale": 0.8733795552249147,
+  "recommended_interval_scale": 0.8798685739238004,
   "league_fip_mae": 2.074455691863371,
   "pitcher_history_fip_mae": 2.0405287701468935,
   "last_five_fip_mae": 2.1882214110434637,
@@ -27,8 +27,8 @@
   "pitcher_history_runs_mae": 1.6178410583998155,
   "last_five_runs_mae": 1.7061438123166457,
   "confidence_calibration": {
-    "high_max_normalized_epistemic_score": 6.289979390003411,
-    "medium_max_normalized_epistemic_score": 7.6386004498657964,
+    "high_max_normalized_epistemic_score": 6.7843144361433625,
+    "medium_max_normalized_epistemic_score": 8.102223734944427,
     "threshold_training_rows": 1797,
     "training_period_dates": 75,
     "tiers_validated": false,
@@ -39,80 +39,80 @@
     "rows": 733,
     "dates": 32,
     "high": {
-      "rows": 256,
-      "runs_mae": 1.6217926074365572
+      "rows": 243,
+      "runs_mae": 1.62197311740155
     },
     "medium": {
-      "rows": 272,
-      "runs_mae": 1.6809144426086944
+      "rows": 263,
+      "runs_mae": 1.6551389626783055
     },
     "low": {
-      "rows": 205,
-      "runs_mae": 1.5872841816030212
+      "rows": 227,
+      "runs_mae": 1.6284024936129922
     },
     "short_history": {
       "rows": 21,
-      "runs_mae": 1.5878263326781403
+      "runs_mae": 1.5883467994057217
     }
   },
   "k_distribution": {
-    "concentration": 75.0,
+    "concentration": 100.0,
     "bf_residual_quantiles": [
-      -5.759620914400369,
-      -3.889988713728872,
-      -3.0810142932661257,
-      -2.3209152633704946,
-      -1.78251501941347,
-      -1.272189534755363,
-      -0.8918833783051809,
-      -0.5820596865696963,
-      -0.2153568067603402,
-      0.13225136669047188,
-      0.4132603438980525,
-      0.7868192823560314,
-      1.1964086453095746,
-      1.5726043752909398,
-      1.992804632196659,
-      2.508978967174965,
-      3.118271428340087,
-      3.892033645373406,
-      5.083198537259378
+      -5.799293022883916,
+      -3.896659794179396,
+      -3.094437706559777,
+      -2.329342387708241,
+      -1.7854827090448389,
+      -1.27557198727283,
+      -0.8786801117483947,
+      -0.6007965494837713,
+      -0.21747757739305484,
+      0.12474952585872146,
+      0.407986438336426,
+      0.776062710654962,
+      1.187295593989912,
+      1.568599290759522,
+      1.9989245241409035,
+      2.5108870606914273,
+      3.1385766797825383,
+      3.8946717708947993,
+      5.067202760891039
     ],
     "training_rows": 1842,
     "audit_rows": 754,
-    "audit_log_score": -2.2224646606485736,
-    "gaussian_baseline_log_score": -2.2507843692892804,
-    "compositional_strikeouts_mae": 1.8583865337116676,
-    "direct_strikeouts_mae": 1.85944122354908,
+    "audit_log_score": -2.218756305625843,
+    "gaussian_baseline_log_score": -2.2468443364961925,
+    "compositional_strikeouts_mae": 1.851880223804508,
+    "direct_strikeouts_mae": 1.8540290814561236,
     "line_reliability": [
       {
         "line": 3.5,
         "rows": 754,
-        "mean_predicted_over": 0.7220204152145028,
+        "mean_predicted_over": 0.7261898790010196,
         "observed_over_rate": 0.6883289124668435
       },
       {
         "line": 4.5,
         "rows": 754,
-        "mean_predicted_over": 0.5632438377569075,
+        "mean_predicted_over": 0.5648174448688993,
         "observed_over_rate": 0.5397877984084881
       },
       {
         "line": 5.5,
         "rows": 754,
-        "mean_predicted_over": 0.40590169778628127,
+        "mean_predicted_over": 0.4041383662251792,
         "observed_over_rate": 0.38461538461538464
       },
       {
         "line": 6.5,
         "rows": 754,
-        "mean_predicted_over": 0.2706403787763024,
+        "mean_predicted_over": 0.2663376654777681,
         "observed_over_rate": 0.2692307692307692
       },
       {
         "line": 7.5,
         "rows": 754,
-        "mean_predicted_over": 0.1674237177035477,
+        "mean_predicted_over": 0.16210912575926423,
         "observed_over_rate": 0.16710875331564987
       }
     ]

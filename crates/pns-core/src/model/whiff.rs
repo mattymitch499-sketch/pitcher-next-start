@@ -256,8 +256,7 @@ pub fn compare_target<T: Fn(&FeatureRow) -> Option<f64> + Copy>(
         )));
     }
 
-    let (baseline, _, baseline_rows) =
-        fit_and_score(baseline_fit, baseline_eval, target, priors)?;
+    let (baseline, _, baseline_rows) = fit_and_score(baseline_fit, baseline_eval, target, priors)?;
     let (augmented, posterior, augmented_rows) =
         fit_and_score(augmented_fit, augmented_eval, target, priors)?;
 

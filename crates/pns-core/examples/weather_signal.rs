@@ -74,9 +74,7 @@ impl Target {
         match raw {
             "k-rate" => Ok(Self::KRate),
             "batters-faced" => Ok(Self::BattersFaced),
-            other => {
-                Err(format!("--target must be k-rate or batters-faced, got {other}").into())
-            }
+            other => Err(format!("--target must be k-rate or batters-faced, got {other}").into()),
         }
     }
 
@@ -229,8 +227,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let indoor_share = indoor as f64 / starts.len().max(1) as f64;
-    let mean_temperature =
-        temperatures.iter().sum::<f64>() / temperatures.len().max(1) as f64;
+    let mean_temperature = temperatures.iter().sum::<f64>() / temperatures.len().max(1) as f64;
     eprintln!(
         "{} starts have weather features; indoor {:.1}%, mean temperature {:.1}F",
         extras.len(),
@@ -361,9 +358,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let by_park = clustered(&|park, _| park)?;
     let by_park_season = clustered(&|park, date| park * 10_000 + date.year() as u32)?;
-    let by_date = clustered(&|_, date| {
-        date.year() as u32 * 1_000 + date.ordinal()
-    })?;
+    let by_date = clustered(&|_, date| date.year() as u32 * 1_000 + date.ordinal())?;
 
     let distinct = |key: &dyn Fn(u32, NaiveDate) -> u32| -> usize {
         baseline_eval
@@ -457,9 +452,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some((low, high)) => println!(
                 "  gain 95% CI by {unit:<32} ({clusters:>4} clusters) [{low:+.5}, {high:+.5}]"
             ),
-            None => println!(
-                "  gain 95% CI by {unit:<32} ({clusters:>4} clusters) suppressed"
-            ),
+            None => println!("  gain 95% CI by {unit:<32} ({clusters:>4} clusters) suppressed"),
         }
         intervals.push(ClusterInterval {
             unit: (*unit).to_string(),

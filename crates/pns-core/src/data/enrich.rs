@@ -458,8 +458,7 @@ mod tests {
             start(4, 2, 30, 9, 30),
         ];
         let factors = super::opponent_k_factors(&rows, &HashMap::new());
-        let date =
-            |day| chrono::NaiveDate::from_ymd_opt(2026, 5, day).expect("valid fixture date");
+        let date = |day| chrono::NaiveDate::from_ymd_opt(2026, 5, day).expect("valid fixture date");
 
         // Nothing is absorbed yet on the first date, so every factor is exactly
         // neutral — including the *second* game against opponent 20.

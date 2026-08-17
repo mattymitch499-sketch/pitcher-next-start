@@ -1,11 +1,11 @@
-# Rhett Lowder — 2026-07-30
+# Rhett Lowder — 2026-08-17
 
-- Projected FIP: **4.13**
-- Expected runs: **0.00 / 2.51 / 5.34**
+- Projected FIP: **4.47**
+- Expected runs: **0.00 / 2.65 / 5.50**
 - Confidence: **medium**
-- Recent form (5 starts): **21.9% K, 6.1% BB, 1.91 WHIP, 9.00 ER/9**
-- Shape: **49.5% GB, 93.4 mph fastball**
-- Context: **6 days rest, park 1.038, opponent 0.968**
-- Team-model input: **2.51**
+- Recent form (5 starts): **17.0% K, 4.7% BB, 1.34 WHIP, 5.84 ER/9**
+- Shape: **43.9% GB, 93.6 mph fastball**
+- Context: **5 days rest, park 1.039, opponent 0.960**
+- Team-model input: **2.65**
 
-League-average run-prevention outlook with medium confidence; use the 0.0–5.3 run band in decisions.
+League-average run-prevention outlook with medium confidence; use the 0.0–5.5 run band in decisions.

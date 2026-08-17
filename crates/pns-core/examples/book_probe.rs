@@ -191,7 +191,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         kalshi_by_key.insert((normalize_name(name), threshold), market);
     }
-    eprintln!("{} Kalshi rungs listed for {}", kalshi_by_key.len(), args.date);
+    eprintln!(
+        "{} Kalshi rungs listed for {}",
+        kalshi_by_key.len(),
+        args.date
+    );
 
     // The events list is one credit and bounds everything that follows.
     let (events, mut remaining) = {
@@ -264,7 +268,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             break;
         }
         let response = http
-            .get(format!("{ODDS_BASE}/sports/{SPORT}/events/{}/odds", event.id))
+            .get(format!(
+                "{ODDS_BASE}/sports/{SPORT}/events/{}/odds",
+                event.id
+            ))
             .query(&[
                 ("apiKey", api_key.as_str()),
                 ("regions", "us"),
@@ -302,11 +309,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut sides: HashMap<(String, String), (Option<f64>, Option<f64>)> =
                     HashMap::new();
                 for outcome in &market.outcomes {
-                    let (Some(player), Some(price), Some(point)) = (
-                        outcome.description.as_deref(),
-                        outcome.price,
-                        outcome.point,
-                    ) else {
+                    let (Some(player), Some(price), Some(point)) =
+                        (outcome.description.as_deref(), outcome.price, outcome.point)
+                    else {
                         continue;
                     };
                     let key = (player.to_string(), format!("{point:.1}"));
@@ -463,7 +468,9 @@ fn summarise(rows: &[ProbeRow]) {
     let mut model_gaps = Vec::new();
     let mut sim_gaps = Vec::new();
     for entry in consensus.values() {
-        let Some(mid) = entry.kalshi_mid else { continue };
+        let Some(mid) = entry.kalshi_mid else {
+            continue;
+        };
         let book = entry.devigged_sum / entry.quotes.max(1) as f64;
         book_gaps.push((book - mid) * 100.0);
         if let Some(model) = entry.model_over {
@@ -492,7 +499,11 @@ fn summarise(rows: &[ProbeRow]) {
         return;
     }
     println!("\n{:<28} {:>10}", "RMS gap to Kalshi mid", "pp");
-    println!("{:<28} {:>10.2}", "devigged book consensus", rms(&book_gaps));
+    println!(
+        "{:<28} {:>10.2}",
+        "devigged book consensus",
+        rms(&book_gaps)
+    );
     if !model_gaps.is_empty() {
         println!("{:<28} {:>10.2}", "model", rms(&model_gaps));
     }
@@ -572,7 +583,10 @@ mod tests {
     fn devig_removes_the_margin_from_a_balanced_pair() {
         let (over, overround) = super::devig(-115.0, -115.0).unwrap();
         assert!((over - 0.5).abs() < 1e-12, "got {over}");
-        assert!((overround - 1.0697674418604652).abs() < 1e-12, "got {overround}");
+        assert!(
+            (overround - 1.0697674418604652).abs() < 1e-12,
+            "got {overround}"
+        );
     }
 
     /// A favourite/underdog pair keeps its lean after the margin comes out, and
@@ -591,9 +605,18 @@ mod tests {
     /// that had already happened while the forecast could not.
     #[test]
     fn in_play_quotes_are_excluded_and_unknown_times_are_treated_as_in_play() {
-        assert!(super::is_pregame(Some(180)), "a game three hours out is usable");
-        assert!(super::is_pregame(Some(0)), "first pitch exactly now is still pregame");
-        assert!(!super::is_pregame(Some(-1)), "one minute in is already in play");
+        assert!(
+            super::is_pregame(Some(180)),
+            "a game three hours out is usable"
+        );
+        assert!(
+            super::is_pregame(Some(0)),
+            "first pitch exactly now is still pregame"
+        );
+        assert!(
+            !super::is_pregame(Some(-1)),
+            "one minute in is already in play"
+        );
         assert!(!super::is_pregame(Some(-54)), "the Jack Perkins case");
         assert!(
             !super::is_pregame(None),

@@ -1,3 +1,163 @@
+# The correlation atlas: measured φ for every candidate SGP family
+
+## Goal
+
+The φ_true half of the parlay thesis on permanent, tested machinery — binary
+correlations between a starter's strikeout over and every candidate partner
+leg, replacing the throwaway prototypes.
+
+## Implementation
+
+- [x] `src/correlation.rs`: exact Bernoulli φ (shares `sgp::phi_from_joint` —
+      book-side and outcome-side numbers are the same formula inverted, which
+      is what makes them comparable), pitcher-year cluster bootstrap
+      (percentile, 25-cluster floor matching paper_stats, seeded xorshift,
+      deterministic bit-for-bit), era splits.
+- [x] `examples/correlation_atlas.rs`: 85 rows — families × fixed rungs
+      (5/6/7) × per-pitcher market line (within-season mean, rounded) →
+      `outputs/correlation_atlas.csv`. Batter-level joints exist because of the
+      hits/team_id extension: starter K over × specific batter 1+ K
+      (n=139,896 batter-starter pairs) and × batter hits ≤1.
+
+## Verification
+
+- [x] Landmarks reproduce the prototypes exactly: K≥6×ER≤2 **+0.1976**
+      [+0.182, +0.214]; hits≤5 +0.1474; outs≥18 +0.2599; combined ER≤5 +0.115.
+- [x] Controls: duel **−0.013** [−0.030, +0.003] (the null replicates);
+      part-whole team-Ks +0.48…+0.55.
+- [x] 148 tests, strict clippy, fmt, example tests.
+
+## Review — the family table (fixed rung K≥6)
+
+| family | φ | note |
+|---|---|---|
+| starter ER≤2 | **+0.198** [+0.182, +0.214] | strongest tradable one — but is the leg offered? |
+| deep start (18+ outs) | +0.260 [+0.243, +0.276] | strongest overall, most obvious to books' sims |
+| team hits ≤7/8/9 | +0.19–0.20 | strong, team props widely offered |
+| **batter 1+ K** | **+0.177** [+0.172, +0.182] | n=139,896, era-stable; first measurement |
+| outpitch (F5/ML proxy) | +0.166 ties-excluded / +0.124 ties-lost | convention-dependent; leg type decides |
+| combined starter ER | +0.108–0.118 | game-total dilution, as predicted |
+| batter hits ≤1 | +0.082 | real but thin |
+| duel (both starters' Ks) | ≈ 0 | crossed off — null replicated |
+
+Era splits 2023→2026: every carried family stable; no single-season stories.
+
+# Clean-data re-measure: the probe's real number, and Kalshi's in-play trading
+
+## Goal
+
+Every number the correlated-parlay strategy relies on must be provably pregame:
+the book-vs-Kalshi anchor across slates, and the paper path's own exposure to
+in-play quotes.
+
+## Implementation
+
+- [x] `examples/book_probe_report.rs`: cross-slate analysis of the append-only
+      `data/processed/book_probe.csv` — pregame filter re-implemented locally
+      (`minutes_to_first_pitch >= 0`, unreadable = not pregame, pinned by test),
+      devigged-consensus/model/sim RMS vs the Kalshi mid per slate and pooled,
+      the pre-registered ≤2pp verdict printed, `outputs/book_probe_report.json`.
+- [x] `examples/kalshi_inplay_audit.rs`: does KXMLBKS trade after first pitch?
+      21 settled markets (1 rung/pitcher, ≤3 pitchers/slate, 2026-08-07→08-13),
+      hourly candles vs scheduled first pitch parsed from the ticker
+      (`26JUL201910` → 19:10 ET; validated by 1.5–6h gaps to close_time).
+- [x] **First-pitch gate** (paper.rs): `match_markets` skips any market whose
+      scheduled start is past at recording time — no entry, no refresh, no
+      position; unparseable time treated as started (book_probe discipline).
+      `record_slate_at` threads typed time for tests; an already-logged unlocked
+      row keeps its last pregame quote forever.
+- [x] `kalshi::scheduled_first_pitch_utc` + hand-rolled US Eastern DST rule
+      (second-Sunday-March 07:00 UTC → first-Sunday-November 06:00 UTC;
+      chrono-tz deliberately not added).
+
+## Verification
+
+- [x] Clean pooled table (two slates, 149 pregame rows, 37 rungs): book
+      consensus **2.01pp** (slates 2.16 / 1.81), model 9.28 / 15.17, sim 7.34
+      (one slate; needs posted lineups). The report reproduces the documented
+      9.28pp clean figure exactly.
+- [x] Audit: 21/21 markets moved >2pp within 2h of first pitch; median max
+      early move **43.0pp**; 20/21 railed while the game was certainly on;
+      17/21 railed ≥1.5h before close_time. **KXMLBKS trades in-play.**
+- [x] Gate test: a post-first-pitch `record_slate_at` leaves the log
+      CSV-byte-identical even with a quote that would have opened a YES.
+- [x] `cargo test --workspace` (142), strict clippy, fmt.
+
+## Review
+
+- The ≤2pp bar sits at **2.01pp pooled — a tie, not a verdict.** Two slates is
+  not a sample; keep accumulating before the divergence thread formally closes.
+  The practical content is already clear: books and Kalshi price the same
+  information within ~2pp, so **market prices are a trustworthy marginal
+  anchor** for the parlay strategy — and the sim (7.34) keeps beating the model
+  (9.28+) to the market's number.
+- The model's slate swing (9.28 → 15.17) decomposes to a few pitcher-specific
+  misses (Bieber −12/−13pp at tight 1–3c spreads), not contamination: 5-start
+  form lagging fresher market information. Irrelevant to the strategy —
+  marginals were never going to be ours.
+- The 2026-08-12 15.64pp figure is retired: 8 in-play rows, now filtered at
+  both collection and analysis.
+
+# Batter game lines gain hits and team attribution
+
+## Goal
+
+The correlation atlas needs per-batter hits and an exact join from each batter
+to the starter his side faced. The boxscore feed carried both all along; the
+pipeline dropped them at the serde boundary.
+
+## Implementation
+
+- [x] `lineups.rs`: `BattingStat` + `BoxscoreBatterLine` gain `hits`, populated
+      in `normalize_side`. The fixture (a trimmed payload) gained plausible hits
+      values on its seven batting lines.
+- [x] `batters.rs`: `BatterGameLine` + `BatterLineRow` gain `hits` and
+      `team_id` (team was parsed and discarded all along); `#[serde(default)]`
+      back-compat so the pre-extension six-column CSV keeps reading (0 =
+      "predates the extension"), the paper.rs pattern.
+- [x] Rebuilt `data/processed/batter_lines.csv` (8,705/8,705 games, 100%
+      lineup coverage, 156,690 rows): league H/PA 0.2202, K/PA 0.2228.
+      `training_starts_v3.csv` rewritten identically modulo the three
+      pitch-outcome columns the struct gained in feature schema 2 (empty here
+      by design; the v4 join populates them). baseballr_map.md updated.
+
+## Verification
+
+- [x] Smoke test (100 games) before the full run; backups diffed after — the
+      original 22 columns are content-identical.
+- [x] Tests: fixture hits parse, per-side team attribution, six-column
+      back-compat, round-trip. Suite green.
+
+# SGP price inversion tooling
+
+## Goal
+
+Measure a book's correlation allowance from prices alone: offered SGP price vs
+the mechanical product of the leg prices. That allowance (φ_book), net of
+margin, is the quantity the whole strategy hangs on.
+
+## Implementation
+
+- [x] `src/sgp.rs`: implied probability, devig, decimal, mechanical/offered
+      joint, `price_ratio` (model-free headline), `phi_from_joint`,
+      `implied_phi_book` (hold-parameterized over [0.10, 0.20]), `ev_per_unit`.
+      Pure, no deps.
+- [x] `examples/sgp_invert.rs`: reads hand-collected `data/processed/sgp_prices.csv`
+      (date, book, region, game, family, legs+prices, sgp price,
+      minutes_to_first_pitch, lineups_posted, notes), excludes in-play/untimed
+      rows, per-row inversion + (book, family) summary, writes
+      `outputs/sgp_inversion.json`. `--selftest` for plumbing.
+- [x] Two pre-existing clippy-1.97 lints in paper_stats.rs fixed minimally
+      (scoped allow; identical-value literal truncation).
+
+## Verification
+
+- [x] Known-answer tests on the hand-inverted ticket both ways (2-leg:
+      −130/−119/+244 → ratio 0.9465; 3-leg decomposition → 0.2311/1.258),
+      synthetic φ=0.12 @ hold 0.15 recovered to 1e-9, φ symmetry,
+      devig(−115,−115)=0.5.
+- [x] Suite green (137).
+
 # Weather, retested on the target it should have been tested on
 
 ## Goal

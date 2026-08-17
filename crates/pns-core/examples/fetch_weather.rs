@@ -46,10 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|start| start.game_date)
         .max()
         .expect("nonempty");
-    eprintln!(
-        "{} starts spanning {first} .. {last}",
-        starts.len()
-    );
+    eprintln!("{} starts spanning {first} .. {last}", starts.len());
 
     let client = MlbStatsClient::new()?;
     let mut rows: Vec<GameWeather> = Vec::new();
@@ -57,9 +54,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (start, end) in month_chunks(first, last) {
         // A chunk that fails aborts the run. A partial backfill that still wrote
         // its file would shift every rate computed from it.
-        let chunk = client.schedule_weather(start, end).map_err(|error| {
-            format!("weather fetch failed for {start} .. {end}: {error}")
-        })?;
+        let chunk = client
+            .schedule_weather(start, end)
+            .map_err(|error| format!("weather fetch failed for {start} .. {end}: {error}"))?;
         eprintln!("  {start} .. {end}: {} games with weather", chunk.len());
         for row in chunk {
             if seen.insert(row.game_pk) {
@@ -72,8 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Coverage is measured against the starts that actually matter, by game_pk.
-    let by_game: HashMap<u32, &GameWeather> =
-        rows.iter().map(|row| (row.game_pk, row)).collect();
+    let by_game: HashMap<u32, &GameWeather> = rows.iter().map(|row| (row.game_pk, row)).collect();
     let matched = starts
         .iter()
         .filter(|start| by_game.contains_key(&start.game_pk))
@@ -87,12 +83,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let indoor = rows.iter().filter(|row| row.indoor).count();
-    let with_temp = rows.iter().filter(|row| row.temperature_f.is_some()).count();
+    let with_temp = rows
+        .iter()
+        .filter(|row| row.temperature_f.is_some())
+        .count();
     let temps: Vec<f64> = rows.iter().filter_map(|row| row.temperature_f).collect();
     let mean_temp = temps.iter().sum::<f64>() / temps.len().max(1) as f64;
-    eprintln!(
-        "  indoor {indoor}, with temperature {with_temp}, mean temperature {mean_temp:.1}F"
-    );
+    eprintln!("  indoor {indoor}, with temperature {with_temp}, mean temperature {mean_temp:.1}F");
 
     if coverage < args.min_coverage {
         return Err(format!(
@@ -185,7 +182,10 @@ mod tests {
         let last = NaiveDate::from_ymd_opt(2023, 6, 15).unwrap();
         let chunks = super::month_chunks(first, last);
         assert_eq!(chunks.len(), 4);
-        assert_eq!(chunks[0], (first, NaiveDate::from_ymd_opt(2023, 3, 31).unwrap()));
+        assert_eq!(
+            chunks[0],
+            (first, NaiveDate::from_ymd_opt(2023, 3, 31).unwrap())
+        );
         assert_eq!(chunks[3].1, last);
         for pair in chunks.windows(2) {
             assert_eq!(

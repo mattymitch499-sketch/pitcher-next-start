@@ -1,0 +1,60 @@
+{
+  "csv": "C:\\Users\\Matthew Mitchell\\pitcher-next-start\\crates\\pns-core\\../..\\data/processed/book_probe.csv",
+  "total_rows": 242,
+  "excluded_in_play_rows": 8,
+  "pregame_rows": 234,
+  "slates": [
+    {
+      "slate": "2026-08-12",
+      "quotes": 88,
+      "rungs": 20,
+      "book_consensus_vs_kalshi": {
+        "n": 20,
+        "rms_pp": 2.162200697249847
+      },
+      "model_vs_kalshi": {
+        "n": 19,
+        "rms_pp": 9.277184237063585
+      },
+      "sim_vs_kalshi": {
+        "n": 17,
+        "rms_pp": 7.341038153862886
+      }
+    },
+    {
+      "slate": "2026-08-14",
+      "quotes": 146,
+      "rungs": 19,
+      "book_consensus_vs_kalshi": {
+        "n": 19,
+        "rms_pp": 2.0786734578194688
+      },
+      "model_vs_kalshi": {
+        "n": 19,
+        "rms_pp": 15.093967076460153
+      },
+      "sim_vs_kalshi": {
+        "n": 2,
+        "rms_pp": 9.262356611575687
+      }
+    }
+  ],
+  "pooled": {
+    "slate": "pooled",
+    "quotes": 234,
+    "rungs": 39,
+    "book_consensus_vs_kalshi": {
+      "n": 39,
+      "rms_pp": 2.121918705059502
+    },
+    "model_vs_kalshi": {
+      "n": 38,
+      "rms_pp": 12.527848767320034
+    },
+    "sim_vs_kalshi": {
+      "n": 19,
+      "rms_pp": 7.566292285351422
+    }
+  },
+  "verdict": "books diverge from Kalshi (2.12pp, materially wider than ~2pp): re-measure on the BEST number across books rather than the consensus before considering the paid month"
+}

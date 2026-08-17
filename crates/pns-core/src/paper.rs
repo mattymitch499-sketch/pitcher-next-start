@@ -7,7 +7,7 @@
 
 use crate::data::kalshi::{self, KalshiClient, KalshiMarket};
 use crate::{DecisionCard, ModelInfo, PnsError, Result};
-use chrono::{NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -301,12 +301,13 @@ fn decide(
 }
 
 /// Builds log entries for every market that matches a scored pitcher by name
-/// and slate date. Pure so it is testable without the network.
+/// and slate date, restricted to markets whose game has not started at
+/// `recorded_at`. Pure so it is testable without the network.
 pub(crate) fn match_markets(
     cards: &[DecisionCard],
     markets: &[KalshiMarket],
     model: &ModelInfo,
-    recorded_at: &str,
+    recorded_at: DateTime<Utc>,
     edge_threshold: f64,
 ) -> Vec<PaperEntry> {
     let by_name: BTreeMap<String, &DecisionCard> = cards
@@ -316,6 +317,25 @@ pub(crate) fn match_markets(
     let mut entries = Vec::new();
     for market in markets {
         if kalshi::is_closed_status(&market.status) {
+            continue;
+        }
+        // **First-pitch gate.** The in-play audit proved KXMLBKS keeps trading
+        // after games start (every settled market sampled moved >2pp within
+        // two hours of first pitch), and an in-play quote prices a different
+        // question than the model's pregame forecast. A market whose game has
+        // started is skipped entirely — no new entry, no refresh, no position
+        // — so an already-logged unlocked row simply keeps its last pregame
+        // quote. The gate keys off the *scheduled* first pitch embedded in the
+        // ticker even though actual first pitch can run a few minutes late;
+        // blocking at scheduled time is the intended bias, because lost
+        // minutes of quotes are cheap while in-play contamination is
+        // measurement-corrupting. An unparseable or missing start time is
+        // treated as started, mirroring book_probe's "an unreadable start
+        // time is not pregame".
+        let Some(first_pitch) = kalshi::scheduled_first_pitch_utc(&market.ticker) else {
+            continue;
+        };
+        if first_pitch < recorded_at {
             continue;
         }
         let Some((event_date, threshold)) = kalshi::parse_ticker(&market.ticker) else {
@@ -353,7 +373,7 @@ pub(crate) fn match_markets(
             side: position.map(|(side, _, _)| side),
             entry_price_cents: position.map(|(_, price, _)| price),
             edge: position.map(|(_, _, edge)| edge),
-            recorded_at: recorded_at.to_string(),
+            recorded_at: recorded_at.to_rfc3339(),
             actual_strikeouts: None,
             result_yes: None,
             profit_cents: None,
@@ -502,21 +522,35 @@ pub fn summarize(entries: &[PaperEntry]) -> PaperSummary {
 
 /// Records today's matched markets. A market whose position is already
 /// decided (a paper trade was opened) or whose game is already graded is
-/// frozen forever so reruns never rewrite history. Everything else — a
-/// market still waiting on a live quote or a real edge — is refreshed with
-/// the latest quote and re-checked for a trade on every call.
+/// frozen forever so reruns never rewrite history, and a market whose game
+/// has already started is skipped entirely (see the first-pitch gate in
+/// [`match_markets`]), so an unlocked row freezes at its last pregame quote
+/// once the game begins. Everything else — a market still waiting on a live
+/// quote or a real edge — is refreshed with the latest quote and re-checked
+/// for a trade on every call.
 pub fn record_slate(
     cards: &[DecisionCard],
     markets: &[KalshiMarket],
     model: &ModelInfo,
     root: impl AsRef<Path>,
 ) -> Result<Vec<PaperEntry>> {
+    record_slate_at(cards, markets, model, root, Utc::now())
+}
+
+/// [`record_slate`] with the recording time passed in, so tests can pin a
+/// moment on either side of a market's scheduled first pitch.
+pub(crate) fn record_slate_at(
+    cards: &[DecisionCard],
+    markets: &[KalshiMarket],
+    model: &ModelInfo,
+    root: impl AsRef<Path>,
+    recorded_at: DateTime<Utc>,
+) -> Result<Vec<PaperEntry>> {
     let mut by_ticker: BTreeMap<String, PaperEntry> = read_log(&root)?
         .into_iter()
         .map(|entry| (entry.market_ticker.clone(), entry))
         .collect();
-    let recorded_at = Utc::now().to_rfc3339();
-    for entry in match_markets(cards, markets, model, &recorded_at, DEFAULT_EDGE_THRESHOLD) {
+    for entry in match_markets(cards, markets, model, recorded_at, DEFAULT_EDGE_THRESHOLD) {
         let ticker = entry.market_ticker.clone();
         let locked = by_ticker
             .get(&ticker)
@@ -638,6 +672,7 @@ fn write_log(path: &Path, entries: &[PaperEntry]) -> Result<()> {
 mod tests {
     use super::Side;
     use crate::data::kalshi::KalshiMarket;
+    use chrono::{DateTime, Duration, Utc};
 
     fn market(ticker: &str, subtitle: &str, bid: Option<u16>, ask: Option<u16>) -> KalshiMarket {
         KalshiMarket {
@@ -649,6 +684,24 @@ mod tests {
             result: None,
             close_time: None,
         }
+    }
+
+    /// The fixture slate's scheduled first pitch: `26JUL211910` is 2026-07-21
+    /// 19:10 US Eastern, and July is EDT (UTC-4), so 23:10 UTC.
+    fn first_pitch_utc() -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339("2026-07-21T23:10:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
+    /// Three hours before scheduled first pitch: comfortably pregame.
+    fn pregame_now() -> DateTime<Utc> {
+        first_pitch_utc() - Duration::hours(3)
+    }
+
+    /// Twenty minutes after scheduled first pitch: the game is underway.
+    fn in_play_now() -> DateTime<Utc> {
+        first_pitch_utc() + Duration::minutes(20)
     }
 
     #[test]
@@ -667,7 +720,7 @@ mod tests {
             Some(45),
         );
         closed.status = "closed".into();
-        let entries = super::match_markets(&cards, &[closed], &model, "now", 0.05);
+        let entries = super::match_markets(&cards, &[closed], &model, pregame_now(), 0.05);
         assert!(entries.is_empty());
     }
 
@@ -690,7 +743,7 @@ mod tests {
             Some(45),
         )];
 
-        let without = super::match_markets(&cards, &markets, &model, "now", 0.05);
+        let without = super::match_markets(&cards, &markets, &model, pregame_now(), 0.05);
         // A PMF putting 70% at exactly 6 K and 30% at exactly 2 K.
         let mut pmf = vec![0.0; 13];
         pmf[2] = 0.3;
@@ -698,7 +751,7 @@ mod tests {
         for card in &mut cards {
             card.sim_strikeout_probabilities = Some(pmf.clone());
         }
-        let with = super::match_markets(&cards, &markets, &model, "now", 0.05);
+        let with = super::match_markets(&cards, &markets, &model, pregame_now(), 0.05);
 
         assert_eq!(without.len(), 1);
         assert_eq!(with.len(), 1);
@@ -1018,7 +1071,7 @@ mod tests {
                 Some(45),
             ),
         ];
-        let entries = super::match_markets(&cards, &markets, &model, "now", 0.05);
+        let entries = super::match_markets(&cards, &markets, &model, pregame_now(), 0.05);
         // The wrong-date and unknown-pitcher markets are skipped.
         assert_eq!(entries.len(), 2);
         assert!(
@@ -1033,9 +1086,9 @@ mod tests {
 
         let root = std::env::temp_dir().join(format!("pns-paper-{}", std::process::id()));
         std::fs::remove_dir_all(&root).ok();
-        super::record_slate(&cards, &markets, &model, &root).unwrap();
+        super::record_slate_at(&cards, &markets, &model, &root, pregame_now()).unwrap();
         let first = super::read_log(&root).unwrap();
-        super::record_slate(&cards, &markets, &model, &root).unwrap();
+        super::record_slate_at(&cards, &markets, &model, &root, pregame_now()).unwrap();
         let second = super::read_log(&root).unwrap();
         assert_eq!(first.len(), 2);
         assert_eq!(second.len(), 2);
@@ -1114,7 +1167,7 @@ mod tests {
             market(placed_ticker, "Fixture Ace: 6+", Some(10), Some(15)),
             market(open_ticker, "Fixture Ace: 9+", Some(10), Some(15)),
         ];
-        super::record_slate(&cards, &fresh_markets, &model, &root).unwrap();
+        super::record_slate_at(&cards, &fresh_markets, &model, &root, pregame_now()).unwrap();
         let entries = super::read_log(&root).unwrap();
 
         let placed = entries
@@ -1137,6 +1190,243 @@ mod tests {
         assert_ne!(refreshed.recorded_at, "frozen");
         assert_eq!(refreshed.yes_bid, Some(10));
         assert_eq!(refreshed.yes_ask, Some(15));
+
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    /// The first-pitch gate: once a market's game has started it never enters
+    /// the log, and a ticker whose time segment is garbage is treated as
+    /// started (mirroring book_probe's "an unreadable start time is not
+    /// pregame"). The audit measured why: Kalshi KXMLBKS markets keep trading
+    /// in-play, so a quote sampled after first pitch prices a different
+    /// question than the model's pregame forecast.
+    #[test]
+    fn started_games_and_unreadable_start_times_never_enter_the_log() {
+        let cards = crate::score_date_fixture("2026-07-21").unwrap();
+        let model = crate::ModelInfo {
+            artifact_id: "test-artifact".into(),
+            schema_version: 2,
+            trained_through: chrono::NaiveDate::from_ymd_opt(2026, 7, 16).unwrap(),
+            training_rows: 100,
+        };
+        let scheduled = market(
+            "KXMLBKS-26JUL211910AAABBB-AAAFACE1-6",
+            "Fixture Ace: 6+",
+            Some(40),
+            Some(45),
+        );
+        // Date and threshold parse, but 99:99 is not a time.
+        let garbage = market(
+            "KXMLBKS-26JUL219999AAABBB-AAAFACE1-6",
+            "Fixture Ace: 6+",
+            Some(40),
+            Some(45),
+        );
+
+        // Pregame: the well-formed market records normally, the garbage-time
+        // one does not.
+        let entries = super::match_markets(
+            &cards,
+            std::slice::from_ref(&scheduled),
+            &model,
+            pregame_now(),
+            0.05,
+        );
+        assert_eq!(entries.len(), 1, "a future start is recorded normally");
+        let entries = super::match_markets(
+            &cards,
+            std::slice::from_ref(&garbage),
+            &model,
+            pregame_now(),
+            0.05,
+        );
+        assert!(
+            entries.is_empty(),
+            "an unreadable start time is treated as started"
+        );
+
+        // At exactly scheduled first pitch the market is still pregame (same
+        // boundary as book_probe); one second later it is not.
+        let at_first_pitch = super::match_markets(
+            &cards,
+            std::slice::from_ref(&scheduled),
+            &model,
+            first_pitch_utc(),
+            0.05,
+        );
+        assert_eq!(at_first_pitch.len(), 1);
+        let one_second_in = super::match_markets(
+            &cards,
+            std::slice::from_ref(&scheduled),
+            &model,
+            first_pitch_utc() + Duration::seconds(1),
+            0.05,
+        );
+        assert!(one_second_in.is_empty());
+
+        // Twenty minutes in, neither market enters the log.
+        let entries =
+            super::match_markets(&cards, &[scheduled, garbage], &model, in_play_now(), 0.05);
+        assert!(entries.is_empty(), "in-play markets are skipped entirely");
+
+        // Same at the record_slate level: nothing is written for a slate that
+        // has already started.
+        let root = std::env::temp_dir().join(format!("pns-paper-inplay-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let markets = vec![
+            market(
+                "KXMLBKS-26JUL211910AAABBB-AAAFACE1-6",
+                "Fixture Ace: 6+",
+                Some(40),
+                Some(45),
+            ),
+            market(
+                "KXMLBKS-26JUL211910AAABBB-AAAFACE1-9",
+                "Fixture Ace: 9+",
+                Some(60),
+                Some(65),
+            ),
+        ];
+        super::record_slate_at(&cards, &markets, &model, &root, in_play_now()).unwrap();
+        assert!(
+            super::read_log(&root).unwrap().is_empty(),
+            "a slate recorded after first pitch writes no entries"
+        );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    /// Once the game starts, every row for its market freezes: a locked row
+    /// (side taken) is never modified by a later in-play call, and a
+    /// logged-but-unpositioned row stops refreshing — a second record_slate
+    /// after first pitch leaves its quotes byte-identical.
+    #[test]
+    fn first_pitch_freezes_locked_and_unlocked_rows_alike() {
+        let cards = crate::score_date_fixture("2026-07-21").unwrap();
+        let model = crate::ModelInfo {
+            artifact_id: "test-artifact".into(),
+            schema_version: 2,
+            trained_through: chrono::NaiveDate::from_ymd_opt(2026, 7, 16).unwrap(),
+            training_rows: 100,
+        };
+        let root =
+            std::env::temp_dir().join(format!("pns-paper-freeze-inplay-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+
+        let placed_ticker = "KXMLBKS-26JUL211910AAABBB-AAAFACE1-6";
+        let open_ticker = "KXMLBKS-26JUL211910AAABBB-AAAFACE1-9";
+        let seed = vec![
+            super::PaperEntry {
+                market_ticker: placed_ticker.into(),
+                event_date: "2026-07-21".into(),
+                pitcher_id: 660271,
+                pitcher_name: "Fixture Ace".into(),
+                threshold: 6,
+                model_probability: 0.5,
+                yes_bid: Some(40),
+                yes_ask: Some(45),
+                side: Some(super::Side::Yes),
+                entry_price_cents: Some(45),
+                edge: Some(0.1),
+                recorded_at: "locked-pregame".into(),
+                actual_strikeouts: None,
+                result_yes: None,
+                profit_cents: None,
+                voided: false,
+                model_expected_strikeouts: Some(6.0),
+                model_sd_strikeouts: Some(2.0),
+                model_artifact_id: "test-artifact".into(),
+                sim_probability: None,
+                sim_expected_strikeouts: None,
+                fee_cents: None,
+                liquidity: Some(super::Liquidity::Taker),
+            },
+            super::PaperEntry {
+                market_ticker: open_ticker.into(),
+                event_date: "2026-07-21".into(),
+                pitcher_id: 660271,
+                pitcher_name: "Fixture Ace".into(),
+                threshold: 9,
+                model_probability: 0.1,
+                yes_bid: Some(60),
+                yes_ask: Some(65),
+                side: None,
+                entry_price_cents: None,
+                edge: None,
+                recorded_at: "unlocked-pregame".into(),
+                actual_strikeouts: None,
+                result_yes: None,
+                profit_cents: None,
+                voided: false,
+                model_expected_strikeouts: Some(6.0),
+                model_sd_strikeouts: Some(2.0),
+                model_artifact_id: "test-artifact".into(),
+                sim_probability: None,
+                sim_expected_strikeouts: None,
+                fee_cents: None,
+                liquidity: None,
+            },
+        ];
+        super::write_log(&super::log_path(&root), &seed).unwrap();
+
+        // Sanity: pregame, the unlocked row still refreshes. The open rung's
+        // quote is deliberately wider than MAX_SPREAD_CENTS so the refresh
+        // itself cannot open a position and lock the row by accident.
+        let pregame_markets = vec![
+            market(placed_ticker, "Fixture Ace: 6+", Some(10), Some(15)),
+            market(open_ticker, "Fixture Ace: 9+", Some(10), Some(55)),
+        ];
+        super::record_slate_at(&cards, &pregame_markets, &model, &root, pregame_now()).unwrap();
+        let after_pregame = super::read_log(&root).unwrap();
+        let unlocked = after_pregame
+            .iter()
+            .find(|entry| entry.market_ticker == open_ticker)
+            .unwrap();
+        assert_eq!(unlocked.yes_bid, Some(10), "pregame refreshes still land");
+        assert_eq!(unlocked.yes_ask, Some(55));
+        assert_eq!(unlocked.side, None, "a 45c spread never opens a position");
+
+        // In-play, with moved quotes on both rungs: nothing changes. The
+        // locked row keeps its fill, the unlocked row keeps its last pregame
+        // quote. The open rung's in-play book (1/4) WOULD open a YES position
+        // against the model's ~0.1 tail if it ever reached `decide` — only the
+        // gate stands between it and the log.
+        let in_play_markets = vec![
+            market(placed_ticker, "Fixture Ace: 6+", Some(90), Some(95)),
+            market(open_ticker, "Fixture Ace: 9+", Some(1), Some(4)),
+        ];
+        super::record_slate_at(&cards, &in_play_markets, &model, &root, in_play_now()).unwrap();
+        let after_in_play = super::read_log(&root).unwrap();
+
+        let to_csv = |entries: &[super::PaperEntry]| {
+            let mut writer = csv::Writer::from_writer(Vec::new());
+            for entry in entries {
+                writer.serialize(entry).unwrap();
+            }
+            String::from_utf8(writer.into_inner().unwrap()).unwrap()
+        };
+        assert_eq!(
+            to_csv(&after_in_play),
+            to_csv(&after_pregame),
+            "an in-play call must leave every row byte-identical"
+        );
+        let placed = after_in_play
+            .iter()
+            .find(|entry| entry.market_ticker == placed_ticker)
+            .unwrap();
+        assert_eq!(placed.side, Some(super::Side::Yes));
+        assert_eq!(placed.entry_price_cents, Some(45));
+        assert_eq!(placed.recorded_at, "locked-pregame");
+        let unlocked = after_in_play
+            .iter()
+            .find(|entry| entry.market_ticker == open_ticker)
+            .unwrap();
+        assert_eq!(
+            unlocked.yes_bid,
+            Some(10),
+            "frozen at the last pregame quote"
+        );
+        assert_eq!(unlocked.yes_ask, Some(55));
+        assert_eq!(unlocked.side, None);
 
         std::fs::remove_dir_all(root).ok();
     }
@@ -1164,7 +1454,7 @@ mod tests {
                 Some(65),
             ),
         ];
-        let mut entries = super::match_markets(&cards, &markets, &model, "now", 0.05);
+        let mut entries = super::match_markets(&cards, &markets, &model, pregame_now(), 0.05);
         for entry in &mut entries {
             super::apply_result(entry, 5.0);
         }
@@ -1194,7 +1484,7 @@ mod tests {
             Some(30),
             Some(35),
         )];
-        let mut entries = super::match_markets(&cards, &markets, &model, "now", 0.05);
+        let mut entries = super::match_markets(&cards, &markets, &model, pregame_now(), 0.05);
         super::apply_result(&mut entries[0], 5.0);
         let settled = super::summarize(&entries);
         assert_eq!(settled.logged_markets, 1);

@@ -1,5 +1,5 @@
 use crate::{PnsError, Result};
-use chrono::NaiveDate;
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc, Weekday};
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration as StdDuration;
@@ -17,9 +17,17 @@ pub struct KalshiMarket {
     pub yes_sub_title: String,
     /// Kalshi quotes prices as dollar strings (e.g. `"0.0900"` = 9 cents), not
     /// the whole-cent integers the rest of this app works with.
-    #[serde(default, rename = "yes_bid_dollars", deserialize_with = "cents_from_dollar_string")]
+    #[serde(
+        default,
+        rename = "yes_bid_dollars",
+        deserialize_with = "cents_from_dollar_string"
+    )]
     pub yes_bid: Option<u16>,
-    #[serde(default, rename = "yes_ask_dollars", deserialize_with = "cents_from_dollar_string")]
+    #[serde(
+        default,
+        rename = "yes_ask_dollars",
+        deserialize_with = "cents_from_dollar_string"
+    )]
     pub yes_ask: Option<u16>,
     #[serde(default)]
     pub status: String,
@@ -161,12 +169,9 @@ impl KalshiClient {
                 .filter_map(|market| parse_ticker(&market.ticker))
                 .map(|(date, _)| date)
                 .min();
-            markets.extend(
-                page.into_iter().filter(|market| {
-                    parse_ticker(&market.ticker)
-                        .is_some_and(|(date, _)| date >= earliest_event_date)
-                }),
-            );
+            markets.extend(page.into_iter().filter(|market| {
+                parse_ticker(&market.ticker).is_some_and(|(date, _)| date >= earliest_event_date)
+            }));
             if oldest_event.is_some_and(|date| date < stop_before) {
                 break;
             }
@@ -293,6 +298,56 @@ pub fn parse_ticker(ticker: &str) -> Option<(NaiveDate, u16)> {
     Some((NaiveDate::from_ymd_opt(year, month, day)?, threshold))
 }
 
+/// Scheduled first pitch from the ticker's event segment, in UTC.
+///
+/// `KXMLBKS-26JUL201910LADPHI-...` → the segment `26JUL201910` is a two-digit
+/// year, three-letter month, two-digit day, then `1910` = 19:10 US Eastern
+/// (Kalshi lists sports events in ET). The `kalshi_inplay_audit` example
+/// validated the reading against settled markets: every sampled market's
+/// `close_time` landed a game-length 1.5–6h after this timestamp.
+pub fn scheduled_first_pitch_utc(ticker: &str) -> Option<DateTime<Utc>> {
+    let (date, _) = parse_ticker(ticker)?;
+    let event = ticker.split('-').nth(1)?;
+    let hour: u32 = event.get(7..9)?.parse().ok()?;
+    let minute: u32 = event.get(9..11)?.parse().ok()?;
+    if hour > 23 || minute > 59 {
+        return None;
+    }
+    Some(eastern_to_utc(date.and_hms_opt(hour, minute, 0)?))
+}
+
+/// US Eastern → UTC without a timezone database. Daylight time (UTC-4) runs
+/// from 2:00 local on the second Sunday of March — 07:00 UTC — to 2:00 local
+/// on the first Sunday of November — 06:00 UTC; standard time (UTC-5) covers
+/// the rest. Hand-rolled rather than a "summer is UTC-4" heuristic because the
+/// MLB season straddles the November boundary (postseason), and one rule is
+/// not worth a chrono-tz dependency.
+fn eastern_to_utc(eastern: NaiveDateTime) -> DateTime<Utc> {
+    let year = eastern.year();
+    let dst_start = nth_sunday(year, 3, 2).and_then(|date| date.and_hms_opt(2, 0, 0));
+    let dst_end = nth_sunday(year, 11, 1).and_then(|date| date.and_hms_opt(2, 0, 0));
+    let offset_hours = match (dst_start, dst_end) {
+        (Some(start), Some(end)) if (start..end).contains(&eastern) => 4,
+        _ => 5,
+    };
+    DateTime::from_naive_utc_and_offset(eastern + Duration::hours(offset_hours), Utc)
+}
+
+/// The `n`th Sunday of a month (`n` is 1 or 2 in the DST rule above).
+fn nth_sunday(year: i32, month: u32, n: u32) -> Option<NaiveDate> {
+    let mut seen = 0;
+    for day in 1..=14 {
+        let date = NaiveDate::from_ymd_opt(year, month, day)?;
+        if date.weekday() == Weekday::Sun {
+            seen += 1;
+            if seen == n {
+                return Some(date);
+            }
+        }
+    }
+    None
+}
+
 /// Pitcher name from "Cristopher Sánchez: 9+" style subtitles.
 pub fn market_pitcher_name(market: &KalshiMarket) -> Option<&str> {
     let name = market.yes_sub_title.split(':').next()?.trim();
@@ -382,7 +437,10 @@ mod tests {
         assert_eq!(candles[0].end_period_ts, 1_780_257_600);
         assert_eq!(candles[0].yes_bid.close, Some(26));
         assert_eq!(candles[0].yes_ask.close, Some(29));
-        assert_eq!(candles[1].yes_bid.close, None, "an empty book is None, not 0");
+        assert_eq!(
+            candles[1].yes_bid.close, None,
+            "an empty book is None, not 0"
+        );
     }
 
     #[test]
@@ -393,6 +451,79 @@ mod tests {
         assert_eq!(threshold, 9);
         assert!(super::parse_ticker("KXMLBGAME-26JUL201910LADPHI-LAD").is_none());
         assert!(super::parse_ticker("KXMLBKS-26XXX201910LADPHI-P-6").is_none());
+    }
+
+    /// `26JUL201910` is 2026-07-20 19:10 US Eastern; July is EDT (UTC-4), so
+    /// first pitch is 23:10 UTC. The settled example above — `26MAY311920`
+    /// with close_time 2026-06-01T02:10:37Z — closes 2h50m after a 23:20 UTC
+    /// first pitch, a game-length gap, which is what validates the ET reading
+    /// in the first place.
+    #[test]
+    fn parses_scheduled_first_pitch_from_the_ticker_event_segment() {
+        let first_pitch =
+            super::scheduled_first_pitch_utc("KXMLBKS-26JUL201910LADPHI-PHICSANCHEZ61-9").unwrap();
+        assert_eq!(first_pitch.to_rfc3339(), "2026-07-20T23:10:00+00:00");
+
+        let may =
+            super::scheduled_first_pitch_utc("KXMLBKS-26MAY311920CHCSTL-CHCJWICKS36-5").unwrap();
+        assert_eq!(may.to_rfc3339(), "2026-05-31T23:20:00+00:00");
+    }
+
+    #[test]
+    fn refuses_garbage_time_segments() {
+        assert!(
+            super::scheduled_first_pitch_utc("KXMLBKS-26JUL202560LADPHI-PHICSANCHEZ61-9").is_none()
+        );
+        assert!(
+            super::scheduled_first_pitch_utc("KXMLBKS-26JUL2019LADPHI-PHICSANCHEZ61-9").is_none()
+        );
+        assert!(super::scheduled_first_pitch_utc("not-a-ticker").is_none());
+    }
+
+    /// US daylight time runs from 2:00 local on the second Sunday of March to
+    /// 2:00 local on the first Sunday of November. The MLB season crosses the
+    /// November boundary (postseason), so the calendar rule — not a "summer"
+    /// heuristic — is what these pin. In 2026 the switch days are March 8 and
+    /// November 1.
+    #[test]
+    fn eastern_offset_follows_the_dst_calendar() {
+        let et = |year, month, day, hour, minute| {
+            super::eastern_to_utc(
+                chrono::NaiveDate::from_ymd_opt(year, month, day)
+                    .unwrap()
+                    .and_hms_opt(hour, minute, 0)
+                    .unwrap(),
+            )
+        };
+        assert_eq!(
+            et(2026, 3, 8, 1, 59).to_rfc3339(),
+            "2026-03-08T06:59:00+00:00",
+            "one minute before the switch is still EST (UTC-5)"
+        );
+        assert_eq!(
+            et(2026, 3, 8, 2, 0).to_rfc3339(),
+            "2026-03-08T06:00:00+00:00",
+            "EDT from 2:00 local, i.e. 07:00 UTC"
+        );
+        assert_eq!(
+            et(2026, 11, 1, 1, 59).to_rfc3339(),
+            "2026-11-01T05:59:00+00:00",
+            "one minute before the switch is still EDT (UTC-4)"
+        );
+        assert_eq!(
+            et(2026, 11, 1, 2, 0).to_rfc3339(),
+            "2026-11-01T07:00:00+00:00",
+            "EST from 2:00 local, i.e. 06:00 UTC"
+        );
+
+        // Late October is still daylight time; an early-November postseason
+        // slate is standard time.
+        let october =
+            super::scheduled_first_pitch_utc("KXMLBKS-26OCT282000NYYLAD-NYYPITCHER1-6").unwrap();
+        assert_eq!(october.to_rfc3339(), "2026-10-29T00:00:00+00:00");
+        let november =
+            super::scheduled_first_pitch_utc("KXMLBKS-26NOV021910NYYLAD-NYYPITCHER1-6").unwrap();
+        assert_eq!(november.to_rfc3339(), "2026-11-03T00:10:00+00:00");
     }
 
     #[test]

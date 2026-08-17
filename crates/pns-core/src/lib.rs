@@ -1,12 +1,14 @@
 pub mod backtest;
 pub mod card;
 pub mod clv;
+pub mod correlation;
 pub mod data;
 pub mod error;
 pub mod features;
 pub mod model;
 pub mod paper;
 pub mod paper_stats;
+pub mod sgp;
 pub mod sim;
 pub mod tracking;
 

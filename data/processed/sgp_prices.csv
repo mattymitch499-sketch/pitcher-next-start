@@ -1,0 +1,11 @@
+date,book,region,game,family,leg1_desc,leg1_price,leg2_desc,leg2_price,sgp_price,minutes_to_first_pitch,lineups_posted,notes
+2026-08-17,draftkings,us,ATH@KC,indep,Wacha over 4.5 K,-106,Barnett over 3.5 K,123,310,450,No,
+2026-08-17,draftkings,us,MIA@PHI,k_x_teamk,Sanchez over 6.5 K,-145,Phillies Strikeouts Thrown over 9.5 K,-115,118,466,No,
+2026-08-17,draftkings,us,MIA@PHI,k_x_er,Sanchez over 6.5 K,-145,Sanchez ER allowed under 1.5,106,192,466,No,
+2026-08-17,draftkings,us,DET@PIT,k_x_er,Valdez over 5.5 K,116,,,,468,No,The er line is not available for this game
+2026-08-17,draftkings,us,ATH@KC,k_x_hitsallowed,Wacha over 4.5 K,-106,Wacha hits allowed under 5.5,116,252,450,No,
+2026-08-17,draftkings,us,ATH@KC,k_x_outs,Wacha over 4.5 K,-106,Wacha outs over 18.5,113,214,450,No,
+2026-08-17,draftkings,us,MIA@PHI,k_x_batterk,Sanchez over 6.5 K,-145,Sanoja 1+ K,-131,152,466,No,Caissie was not listed for this so I picked another batter
+2026-08-17,draftkings,us,DET@PIT,k_x_batterk,Valdez over 5.5 K,116,Davis 1+ K,-175,196,468,No,Cruz not listed so different batter
+2026-08-17,draftkings,us,COL@LAD,k_x_win,Snell over 6.5 K,-152,Snell to record a win,-116,,564,No,Cannot combine these legs in SGP
+2026-08-17,draftkings,us,COL@LAD,k_x_f5ml,Snell over 6.5 K,-152,Dodgers F5 ml,-250,100,564,No,

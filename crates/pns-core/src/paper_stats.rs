@@ -184,6 +184,7 @@ impl Cluster {
 }
 
 /// Groups non-voided entries into starts.
+#[allow(clippy::type_complexity)] // the quote tuples are local plumbing; naming them adds nothing
 fn build_clusters(entries: &[PaperEntry]) -> Vec<Cluster> {
     let mut by_start: BTreeMap<(u32, String), Cluster> = BTreeMap::new();
     // Positions per start, kept to spot mutually exclusive pairs afterwards.
@@ -251,11 +252,9 @@ fn build_clusters(entries: &[PaperEntry]) -> Vec<Cluster> {
         // sit below a higher rung's bid. When it does, buying YES low and NO
         // high costs under 100c and pays at least 100c — free money, and no
         // model is needed to believe it.
-        let free = ladder.iter().any(|(low, _, ask)| {
-            ladder
-                .iter()
-                .any(|(high, bid, _)| high > low && ask < bid)
-        });
+        let free = ladder
+            .iter()
+            .any(|(low, _, ask)| ladder.iter().any(|(high, bid, _)| high > low && ask < bid));
         if free && let Some(cluster) = by_start.get_mut(&key) {
             cluster.arbitrage = true;
         }
@@ -268,8 +267,7 @@ fn build_clusters(entries: &[PaperEntry]) -> Vec<Cluster> {
 /// one-sided quotes yield `None` rather than a guess.
 fn market_probability(bid: Option<u16>, ask: Option<u16>) -> Option<f64> {
     let (bid, ask) = (bid?, ask?);
-    (bid <= ask && ask <= 100 && (bid > 0 || ask > 0))
-        .then(|| f64::from(bid + ask) / 200.0)
+    (bid <= ask && ask <= 100 && (bid > 0 || ask > 0)).then(|| f64::from(bid + ask) / 200.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -379,7 +377,8 @@ fn normal_cdf(z: f64) -> f64 {
     let t = 1.0 / (1.0 + 0.327_591_1 * x);
     let poly = t
         * (0.254_829_592
-            + t * (-0.284_496_736 + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
+            + t * (-0.284_496_736
+                + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
     let erf = 1.0 - poly * (-x * x).exp();
     0.5 * (1.0 + sign * erf)
 }
@@ -390,7 +389,7 @@ fn normal_quantile(p: f64) -> f64 {
         -3.969_683_028_665_376e1,
         2.209_460_984_245_205e2,
         -2.759_285_104_469_687e2,
-        1.383_577_518_672_690e2,
+        1.383_577_518_672_69e2,
         -3.066_479_806_614_716e1,
         2.506_628_277_459_239,
     ];
@@ -503,7 +502,11 @@ fn bootstrap(clusters: &[Cluster], thresholds: &[u16]) -> Replicates {
         for (threshold, samples) in replicates.by_threshold.iter_mut() {
             let (mut hits, mut count) = (0.0, 0usize);
             for cluster in &draw {
-                for leg in cluster.graded.iter().filter(|leg| leg.threshold == *threshold) {
+                for leg in cluster
+                    .graded
+                    .iter()
+                    .filter(|leg| leg.threshold == *threshold)
+                {
                     hits += f64::from(u8::from(leg.result_yes));
                     count += 1;
                 }
@@ -724,7 +727,9 @@ fn threshold_reliability(
     for cluster in clusters {
         let mut counted: BTreeMap<u16, ()> = BTreeMap::new();
         for leg in &cluster.graded {
-            let row = rows.entry(leg.threshold).or_insert((0.0, 0.0, 0, 0.0, 0, 0));
+            let row = rows
+                .entry(leg.threshold)
+                .or_insert((0.0, 0.0, 0, 0.0, 0, 0));
             row.0 += leg.model_probability;
             row.1 += f64::from(u8::from(leg.result_yes));
             row.2 += 1;
@@ -751,9 +756,8 @@ fn threshold_reliability(
                             && values.len() >= BOOTSTRAP_DRAWS / 2 =>
                     {
                         let mut sorted = values.clone();
-                        sorted.sort_by(|a, b| {
-                            a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
-                        });
+                        sorted
+                            .sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                         (
                             Some(percentile_of_sorted(&sorted, 0.025)),
                             Some(percentile_of_sorted(&sorted, 0.975)),
@@ -1131,7 +1135,15 @@ mod tests {
     fn flags_mutually_exclusive_positions_but_not_range_bets() {
         // NO at 4+ cannot win alongside YES at 7+.
         let clash = vec![
-            leg(1, "2026-07-22", 4, 0.7, Some(Side::No), Some(true), Some(-21)),
+            leg(
+                1,
+                "2026-07-22",
+                4,
+                0.7,
+                Some(Side::No),
+                Some(true),
+                Some(-21),
+            ),
             leg(
                 1,
                 "2026-07-22",
@@ -1146,8 +1158,24 @@ mod tests {
 
         // YES at 4+ with NO at 7+ is a coherent "somewhere in between" bet.
         let range = vec![
-            leg(1, "2026-07-22", 4, 0.7, Some(Side::Yes), Some(true), Some(55)),
-            leg(1, "2026-07-22", 7, 0.26, Some(Side::No), Some(true), Some(40)),
+            leg(
+                1,
+                "2026-07-22",
+                4,
+                0.7,
+                Some(Side::Yes),
+                Some(true),
+                Some(55),
+            ),
+            leg(
+                1,
+                "2026-07-22",
+                7,
+                0.26,
+                Some(Side::No),
+                Some(true),
+                Some(40),
+            ),
         ];
         assert_eq!(cluster_stats(&range).contradictory_starts, 0);
     }
@@ -1252,8 +1280,15 @@ mod tests {
             .collect();
         entries[0].yes_ask = None;
         let stats = cluster_stats(&entries);
-        assert_eq!(stats.graded_legs, 40, "every leg still counts for the model");
-        assert_eq!(stats.skill.unwrap().legs, 39, "the unquoted leg is excluded");
+        assert_eq!(
+            stats.graded_legs, 40,
+            "every leg still counts for the model"
+        );
+        assert_eq!(
+            stats.skill.unwrap().legs,
+            39,
+            "the unquoted leg is excluded"
+        );
         let row = &stats.by_threshold[0];
         assert_eq!(row.legs, 40);
         assert!(row.market_probability.is_some());
@@ -1306,15 +1341,7 @@ mod tests {
         let mut entries = Vec::new();
         for pitcher in 0..40u32 {
             // Predicted 0.9, never happens.
-            entries.push(leg(
-                pitcher,
-                "2026-07-21",
-                4,
-                0.9,
-                None,
-                Some(false),
-                None,
-            ));
+            entries.push(leg(pitcher, "2026-07-21", 4, 0.9, None, Some(false), None));
             // Predicted 0.1, always happens.
             entries.push(leg(pitcher, "2026-07-21", 8, 0.1, None, Some(true), None));
         }

@@ -66,6 +66,7 @@ pub struct BoxscoreBatterLine {
     pub batter_id: u32,
     pub strikeouts: u16,
     pub plate_appearances: u16,
+    pub hits: u16,
 }
 
 #[derive(Deserialize)]
@@ -173,6 +174,8 @@ struct BattingStat {
     strike_outs: u16,
     #[serde(default)]
     plate_appearances: u16,
+    #[serde(default)]
+    hits: u16,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +252,7 @@ fn normalize_side(side: BoxscoreSide) -> BoxscoreTeam {
                     batter_id: player.person.id,
                     strikeouts: player.stats.batting.strike_outs,
                     plate_appearances: player.stats.batting.plate_appearances,
+                    hits: player.stats.batting.hits,
                 },
             ))
         })
@@ -359,6 +363,7 @@ mod tests {
         let harper = boxscore.away.batting_order[2];
         assert_eq!(harper.strikeouts, 2);
         assert_eq!(harper.plate_appearances, 4);
+        assert_eq!(harper.hits, 1);
     }
 
     #[test]

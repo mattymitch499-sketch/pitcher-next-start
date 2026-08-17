@@ -33,7 +33,7 @@ normalized before any feature or model code can consume them.
 |---|---|---|
 | `data/processed/training_starts.csv` | `examples/build_dataset.rs`, then `examples/enrich_dataset.rs` | One row per start; the frozen input of the shipped v2 model. No lineup column. |
 | `data/processed/training_starts_v3.csv` | `examples/build_lineup_dataset.rs` | The same starts plus `opponent_batters`: the opposing starting nine in slot order, `\|`-separated in one column. An empty field means the lineup is unknown, never "no batters". |
-| `data/processed/batter_lines.csv` | `examples/build_lineup_dataset.rs` | One row per starting batter per game — `game_date`, `game_pk`, `batter_id`, `strikeouts`, `plate_appearances`, `opposing_hand` — deduped on (`game_pk`, `batter_id`). Read/written by `data::batters`. |
+| `data/processed/batter_lines.csv` | `examples/build_lineup_dataset.rs` | One row per starting batter per game — `game_date`, `game_pk`, `batter_id`, `strikeouts`, `plate_appearances`, `opposing_hand` — deduped on (`game_pk`, `batter_id`). Read/written by `data::batters`. A rebuild also writes `hits` and `team_id`; rows predating that extension still read, with the new columns defaulting to 0. |
 
 Readers of `training_starts.csv` accept both shapes: the lineup column defaults to
 empty when absent, so `data::asof` keeps seeding from the frozen v2 file.

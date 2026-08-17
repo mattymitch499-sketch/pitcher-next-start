@@ -42,6 +42,11 @@ pub struct BatterGameLine {
     pub batter_id: u32,
     pub strikeouts: u16,
     pub plate_appearances: u16,
+    pub hits: u16,
+    /// The team the batter played for in this game. Team attribution is what
+    /// lets a study join each batter to the correct opposing starter — the arm
+    /// his side faced, not the one on his own roster.
+    pub team_id: u32,
     /// `'L'` or `'R'` — the opposing *starter*, not every arm the batter saw. A
     /// starter takes most of a lineup's plate appearances, so his hand is the
     /// available approximation until pitch-level data is worth its cost.
@@ -68,6 +73,8 @@ impl BatterGameLine {
                 strikeouts: line.strikeouts,
                 plate_appearances: line.plate_appearances,
                 opposing_hand,
+                hits: line.hits,
+                team_id: team.team_id,
             }));
         }
         lines
@@ -86,6 +93,12 @@ pub struct BatterLineRow {
     pub strikeouts: u16,
     pub plate_appearances: u16,
     pub opposing_hand: char,
+    /// Rows written before the hits/team_id extension read back as 0 — "predates
+    /// the extension", not a real line. A rebuilt CSV populates real values.
+    #[serde(default)]
+    pub hits: u16,
+    #[serde(default)]
+    pub team_id: u32,
 }
 
 impl BatterLineRow {
@@ -97,6 +110,8 @@ impl BatterLineRow {
             strikeouts: line.strikeouts,
             plate_appearances: line.plate_appearances,
             opposing_hand: line.opposing_hand,
+            hits: line.hits,
+            team_id: line.team_id,
         }
     }
 
@@ -107,6 +122,8 @@ impl BatterLineRow {
             batter_id: self.batter_id,
             strikeouts: self.strikeouts,
             plate_appearances: self.plate_appearances,
+            hits: self.hits,
+            team_id: self.team_id,
             opposing_hand: self.opposing_hand,
         }
     }
@@ -285,6 +302,8 @@ mod tests {
             batter_id,
             strikeouts,
             plate_appearances,
+            hits: 0,
+            team_id: 0,
             opposing_hand: hand,
         }
     }
@@ -301,6 +320,21 @@ mod tests {
             lines.push(line(day, 4, 0, 4, 'R'));
         }
         lines
+    }
+
+    #[test]
+    fn attributes_each_side_to_its_own_team() {
+        let boxscore = crate::data::lineups::fixture_boxscore().unwrap();
+        let lines = BatterGameLine::from_boxscore(&boxscore, date(1));
+        // Away batters belong to team 143, home batters to team 146 — the
+        // opposing-starter join keys off this, not off whose hand they faced.
+        let away_batter = lines.iter().find(|line| line.batter_id == 607208).unwrap();
+        let home_batter = lines.iter().find(|line| line.batter_id == 672640).unwrap();
+        assert_eq!(away_batter.team_id, 143);
+        assert_eq!(home_batter.team_id, 146);
+        // Hits ride along from the same box score line.
+        assert_eq!(away_batter.hits, 2);
+        assert_eq!(home_batter.hits, 3);
     }
 
     #[test]
@@ -340,9 +374,33 @@ mod tests {
         write_batter_lines(&rows, &path).unwrap();
         let loaded = read_batter_lines(&path).unwrap();
         assert_eq!(loaded, rows);
+        // The extended columns round-trip too, not just the original six.
+        let harper = loaded.iter().find(|row| row.batter_id == 547180).unwrap();
+        assert_eq!(harper.hits, 1);
+        assert_eq!(harper.team_id, 143);
         // And the stored rows still fold exactly like the lines they came from.
         let folded: Vec<_> = loaded.into_iter().map(BatterLineRow::line).collect();
         assert_eq!(folded, BatterGameLine::from_boxscore(&boxscore, date(1)));
+    }
+
+    /// The shipped `batter_lines.csv` predates the hits/team_id extension: six
+    /// columns, no new fields. It must keep reading, with the missing columns
+    /// defaulting to 0.
+    #[test]
+    fn pre_extension_csv_rows_read_back_with_zeroed_new_columns() {
+        let csv_text = "game_date,game_pk,batter_id,strikeouts,plate_appearances,opposing_hand\n\
+                        2023-10-01,716352,518934,0,4,R\n";
+        let path = std::env::temp_dir().join("pns-batter-lines-pre-extension.csv");
+        std::fs::write(&path, csv_text).unwrap();
+        let rows = read_batter_lines(&path).unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = rows[0];
+        assert_eq!(row.batter_id, 518934);
+        assert_eq!(row.strikeouts, 0);
+        assert_eq!(row.plate_appearances, 4);
+        assert_eq!(row.opposing_hand, 'R');
+        assert_eq!(row.hits, 0);
+        assert_eq!(row.team_id, 0);
     }
 
     #[test]

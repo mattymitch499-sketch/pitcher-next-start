@@ -690,6 +690,8 @@ mod tests {
                         batter_id: 500 + pitcher_id * 10 + slot,
                         strikeouts: ((index + slot as i64) % 4) as u16,
                         plate_appearances: 4,
+                        hits: 0,
+                        team_id: pitcher_id,
                         opposing_hand: hand(pitcher_id),
                     });
                 }
@@ -803,6 +805,8 @@ mod tests {
                 batter_id: 520 + slot,
                 strikeouts: 4,
                 plate_appearances: 4,
+                hits: 0,
+                team_id: 2,
                 opposing_hand: 'R',
             }));
             poisoned

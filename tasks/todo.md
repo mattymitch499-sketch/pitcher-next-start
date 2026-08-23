@@ -1,3 +1,170 @@
+# Pre-registered: the five-book pass on team-K and team-hits-under
+
+Written before any post-2026-08-19 collection. The statistic and the bar are
+fixed here, ahead of the data — the quarter-Kelly and 12+pp reversals are what
+writing the bar afterwards looks like.
+
+## Scope
+
+- ~5 slates, starting 2026-08-23. Families: **k_x_teamk** (primary — the only
+  family with a measured under-allowance, +0.087 devigged at n=3) and
+  **k_x_teamhitsunder** (secondary — atlas φ +0.198, era-stable, never measured
+  on the book side; the one collected row was the wrong quadrant and an
+  availability record, DK refused the combo).
+- One **indep** row per slate as a pipeline canary. It no longer feeds the
+  decision: the statistic below never reads hold.
+- k_x_er / k_x_outs / k_x_f5ml stop: overpriced on the devigged basis, and
+  strong φ_true did not save deep_start — books' sims price the obvious pairs.
+- Per row, from each book that lists the SGP: both leg descriptions, **both
+  sides of the team leg**, and the SGP price. Team strikeouts and team hits
+  are not carried by the feed, so those stay hand-collected; pitcher-K
+  marginals come from the leg board (consensus at 2+ books, sheet fallback).
+- Mid-probability lines preferred: the two-leg load grows toward the tails,
+  and line choice is the one lever that shrinks the toll before shopping.
+
+## Statistic (fixed)
+
+Per family, per game: the best book's EV = P_true/q − 1 at devigged consensus
+marginals (the executable strategy is shopping, so the per-row statistic is
+the max over books). Then the mean across games with a game-cluster bootstrap
+95% interval.
+
+## Bar (fixed)
+
+- Primary: the k_x_teamk interval sits **entirely above zero** → the thread
+  continues to a sizing study. Anything else — below zero or straddling —
+  closes it.
+- Secondary: same rule on its own slates; it keeps the thread open only by
+  clearing the bar itself.
+- **No per-cell wins.** ~5 books × ~5 slates × 2 families at ±a few pp per
+  cell guarantees a positive cell somewhere even under fair pricing; a single
+  row, book, or slate is not evidence. The family mean is what a bet earns.
+
+Prior on record: shopping plus line choice closes at most half of the −6.2%
+DraftKings read; the likely result is a clean negative. That still pays for
+itself — it retires the thesis on five measured books, not one book's margin.
+
+# The leg board: every book's price, and the φ_book basis was wrong
+
+## Goal
+
+Automate the half of the nightly collection a feed can carry, and put φ_book on
+the same scale as φ_true. Two things were throttling the thesis: only 8 of 32
+collected rows could be scored at all (EV needs devigged marginals, which needs
+both sides typed by hand), and every number came from one book.
+
+## Implementation
+
+- [x] `src/data/odds.rs`: The Odds API client in the library — events (free),
+      per-event odds, `x-requests-remaining` tracking, and Over/Under pairing
+      into `TwoSidedQuote`, which is **always both sides**. A one-sided outcome
+      is dropped, never emitted with a hole, so a vig-loaded number can't be
+      mistaken for a fair one. Two-way moneylines yield both perspectives; a
+      three-way (listed tie) is skipped. Nothing is cached — a live price is
+      the opposite of a completed box score. `book_probe.rs` deliberately
+      untouched.
+- [x] **`slate_date`**: a game belongs to slate `D` when first pitch falls in
+      `[D 10:00Z, D+1 10:00Z)`. A 9:10pm Pacific start is 04:10Z *tomorrow*, so
+      a raw `commence_time[..10]` key would have filed every late game under the
+      wrong day and silently missed the join. 10:00Z is 6am ET / 3am PT — no
+      game starts there, and unlike a timezone conversion it needs no DST table.
+- [x] `examples/leg_board.rs`: `--games` required (no selection prints the free
+      slate listing and exits), `--dry-run` stops before the first billed call.
+      Appends `data/processed/leg_board.csv`, rebuilds `outputs/leg_consensus.csv`
+      — median devigged probability per leg, book count, spread. Latest row per
+      book wins, so re-pulling a slate refreshes rather than double-weighting.
+- [x] `exact_line_phi.rs` joins the board: marginals resolve **consensus (2+
+      books) → sheet → unscoreable**, in one function both the EV path and the
+      hold derivation call, so they cannot diverge. Provenance is four columns.
+      Ambiguous surnames are a loud refusal, not a guess.
+- [x] `phi_book_devigged` / `gap_devigged` added beside the raw-basis columns.
+
+## Verification
+
+- [x] Regression gate: with no board present, `exact_line_phi` reproduces the
+      previous run **byte-identically on all 26 shared columns**, 28 rows, same
+      8 EVs. Only the 6 new columns differ.
+- [x] 167 lib tests (+9), leg_board 9, exact_line_phi 10, `pnpm check` 158
+      files 0 errors, `pnpm test` 9, strict clippy and fmt clean on every
+      touched file.
+
+## Review — the gap was a basis error, and it was the whole story
+
+`phi_book` was inverted against **raw, vig-loaded** leg implieds while
+`phi_true` is applied at **devigged** ones. Different scales; their difference
+is not an under-allowance. Put on one basis:
+
+| family | gap (raw basis) | gap (devigged) | EV |
+|---|---|---|---|
+| **indep control** | **+0.193 / +0.105** | **+0.047 / −0.063** | −8.0% / −15.7% |
+| k_x_teamk (×3) | +0.203 / +0.229 / +0.247 | **+0.072 / +0.094 / +0.094** | −6.9 / −5.6 / −6.0% |
+| k_x_er | +0.110 | **−0.036** | −14.2% |
+| k_x_outs | +0.077 | **−0.067** | −15.9% |
+| k_x_f5ml | +0.091 | **−0.073** | −15.9% |
+
+**The control proves the fix.** The `indep` family's φ_true is ≈0 by
+construction, so its φ_book must be ≈0 too. On the raw basis it read +0.19 and
++0.11 — pure fabricated under-allowance. On the devigged basis it straddles
+zero. Everything the raw column ever said was inflated by the same amount.
+
+Consequences:
+
+1. **Team-K's real under-allowance is +0.087, not +0.227** — 2.6x smaller. It
+   is still the only family with one.
+2. **Every other family goes negative.** Books allow *more* correlation than
+   reality on ER, outs and F5. Those are not near-misses to be closed by
+   shopping; they are correctly priced or overpriced, and should stop being
+   collected as edge candidates.
+3. The earlier write-up's `+0.057/+0.076/+0.137 at hold 6.38%` and this file's
+   own `+0.090 mean` are **both superseded** — they were the raw basis at a
+   hold since re-derived. Quote EV, or quote `gap_devigged`; the raw `gap`
+   column is kept only so pre-board rows stay comparable.
+4. Nothing about the verdict moves: EV never read φ_book. Team-K still sits at
+   **−6.2% mean** against a ~13% two-leg load. The edge is real, measured, and
+   about half the size of the toll.
+
+# Exact-line φ_true: the team-K gap is real — and so is the vig load
+
+## Goal
+
+Every collected SGP row judged at its exact leg thresholds, replacing the
+nearest-atlas-cell approximation. The Phase 3 decision statistic (the gap)
+gets exact inputs.
+
+## Implementation
+
+- [x] `src/atlas.rs`: the dataset-aware measurement layer lifted from the
+      atlas example (Obs trait, ViewObs/BatterObs, builders, measure engine).
+      correlation.rs stays pure stats. Atlas example refactored to call it —
+      regression gate passed: `outputs/correlation_atlas.csv` byte-identical.
+- [x] `LegSpec` (12 variants) + desc parser with family cross-check and loud
+      refusals (whole lines, garbage, win legs, unsupported). Tests pin every
+      desc pattern in the live sheet.
+- [x] `examples/exact_line_phi.rs`: per-row exact φ_true + cluster CI + φ_book
+      at a hold derived from the sheet's indep rows (6.38% at 3 rows).
+      `outputs/exact_line_phi.csv`. 158 tests green.
+- [x] Landmarks reproduced in selftest (+0.1976 / +0.1474 / +0.2599 / −0.0131);
+      orchestrator recomputed the three team-K cells independently to 1e-3.
+
+## Review — first exact-line verdicts
+
+- indep control −0.006 ≈ 0 (margin calibration works); k_x_outs −0.002
+  (**books price the workload pair correctly**, as theorized).
+- **k_x_teamk +0.090 mean, all three rows positive** (+0.057/+0.076/+0.137):
+  the under-allowance survives exact lines. The earlier +0.15–0.20 read was a
+  nearest-cell artifact.
+- k_x_batterk +0.067 mean (the Torkelson −620 row carries extreme-price
+  inversion leverage — discounted). er/hits/f5 thin (+0.01–0.02).
+- **The EV translation tempers every gap.** On the Sánchez row: offered joint
+  0.4587, true joint at devigged marginals 0.4242 → EV −7.5%. Compounded leg
+  vig (~9%) + SGP margin (~6%) ≈ 17pp of joint load vs ~2pp of under-allowance.
+  The φ-gap framing double-counts leg vig; the pre-registered statistic is
+  **EV = P_true/q − 1 at devigged marginals**, full stop.
+- Consequences: collect **both sides of each leg** (or anchor the K leg to
+  Kalshi's mid) so marginals can be devigged; shop SGP prices across books
+  (2.4pp of joint between +118 and +130 — same size as the edge); hunt
+  mid-probability legs where the load is smallest.
+
 # The correlation atlas: measured φ for every candidate SGP family
 
 ## Goal

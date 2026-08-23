@@ -64,6 +64,16 @@ pub fn devig(over_american: f64, under_american: f64) -> Option<(f64, f64)> {
     Some((over / overround, overround))
 }
 
+/// The devigged probability of the FIRST side, when both sides of a leg are
+/// recorded. This is the marginal the joint math wants: a raw implied
+/// probability carries the book's vig, and anchoring the covariance estimate
+/// to it imports that vig into the joint. `None` on any invalid price — a
+/// one-sided quote cannot be devigged, and guessing a side's fair value from
+/// itself alone manufactures a margin-free number that does not exist.
+pub fn devigged_probability(price: f64, other_price: f64) -> Option<f64> {
+    devig(price, other_price).map(|(devigged, _)| devigged)
+}
+
 /// American odds to decimal odds: total return per unit staked, stake
 /// included. The SGP's expected value is a probability times this number.
 pub fn decimal_from_american(american: f64) -> Option<f64> {

@@ -1,3 +1,4 @@
+pub mod atlas;
 pub mod backtest;
 pub mod card;
 pub mod clv;

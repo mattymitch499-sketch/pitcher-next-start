@@ -38,8 +38,18 @@ struct PriceRow {
     /// availability record, not an inversion input. The row is counted and
     /// skipped, never read as a price of zero.
     leg1_price: Option<f64>,
+    /// The other side of leg 1 (the under to leg 1's over): what a proper
+    /// devig needs. `None` on rows collected before both sides were recorded.
+    /// Read by the devig follow-up, not yet by the inversion.
+    #[serde(default)]
+    #[allow(dead_code)]
+    leg1_other_price: Option<f64>,
     leg2_desc: String,
     leg2_price: Option<f64>,
+    /// Same role as `leg1_other_price` for leg 2.
+    #[serde(default)]
+    #[allow(dead_code)]
+    leg2_other_price: Option<f64>,
     sgp_price: Option<f64>,
     /// Kept as raw text because "unreadable" is a first-class state: anything
     /// that does not parse as an integer is treated as unknown timing and

@@ -5,6 +5,7 @@ pub mod dataset;
 pub mod enrich;
 pub mod kalshi;
 pub mod lineups;
+pub mod odds;
 pub mod pitcher_logs;
 pub mod schedule;
 pub mod types;

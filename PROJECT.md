@@ -8,7 +8,7 @@ This folder follows the **project-planner** template (same quality bar as `proje
 
 | File | Role |
 |---|---|
-| **[README.md](./README.md)** | Product doc — positioning, problem/solution, architecture, phases, competitive reality |
+| **[README.md](./README.md)** | Results against the Kalshi price, how the test works, how to run it |
 | **[techSpec.md](./techSpec.md)** | Phase 1 technical specification — scope gate, types, subsystems, app shell, M0–M5 sequence |
 | **[AGENTS.md](./AGENTS.md)** | Rules for Grok Build / Claude / Cursor agents implementing the repo |
 | **[docs/learn.md](./docs/learn.md)** | Learn section source — Bayesian model math walkthrough (mlb-PE style) |

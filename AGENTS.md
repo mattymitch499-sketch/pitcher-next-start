@@ -6,7 +6,7 @@ Data contract comes from `baseballr`. Implementation is **Rust core + Tauri v2 +
 Ship a working projection card in a desktop app, not architecture theater.
 
 ## Canonical docs
-- `README.md` — product plan
+- `README.md` — results, how the test works, how to run it
 - `techSpec.md` — Phase 1 build contract
 - `references/baseballr_map.md` — data source-of-truth map
 

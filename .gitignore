@@ -7,3 +7,8 @@ data/raw/
 /_skill_extract.txt
 /_template_heads.txt
 /_verify.txt
+# Kalshi's API terms don't allow sharing its prices
+/analysis/contracts.csv
+/analysis/*.csv.gz
+.ipynb_checkpoints/
+__pycache__/

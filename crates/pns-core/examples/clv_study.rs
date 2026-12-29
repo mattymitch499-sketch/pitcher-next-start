@@ -616,16 +616,16 @@ fn report(model: &[AnchorResult], sim: &[AnchorResult], coverage: &Coverage) {
 
 fn parse_args(root: &std::path::Path) -> Result<Args, Box<dyn std::error::Error>> {
     let mut args = Args {
-        model: root.join("models/pns-model-hist-2026-04-30.json"),
-        sim_params: root.join("models/pns-sim-params-hist-2026-04-30.json"),
-        dataset: root.join("data/processed/training_starts_v3.csv"),
+        model: root.join("models/pns-model-hist-v4-2026-04-30.json"),
+        sim_params: root.join("models/pns-sim-params-hist-v4-2026-04-30.json"),
+        dataset: root.join("data/processed/training_starts_v4.csv"),
         lines: root.join("data/processed/batter_lines.csv"),
         from: NaiveDate::from_ymd_opt(DEFAULT_FROM.0, DEFAULT_FROM.1, DEFAULT_FROM.2)
             .expect("valid default window start"),
         through: NaiveDate::from_ymd_opt(2026, 7, 16).expect("valid default window end"),
         draws: DEFAULT_DRAWS,
         limit: None,
-        out: root.join("outputs/clv_study_2026-04-30.json"),
+        out: root.join("outputs/clv_study_v4.json"),
     };
     let mut raw = std::env::args().skip(1);
     while let Some(argument) = raw.next() {

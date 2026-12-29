@@ -12,3 +12,5 @@ data/raw/
 /analysis/*.csv.gz
 .ipynb_checkpoints/
 __pycache__/
+# Application files kept beside the code
+/*.pdf
